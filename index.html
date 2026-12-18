@@ -1,0 +1,1733 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FleetP2H Pro - Daily Pre-Trip Inspection</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <!-- Lucide Icons CDN -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Chart.js CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <!-- Supabase JS SDK v2 -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: { sans: ['Inter', 'sans-serif'] }
+                }
+            }
+        }
+    </script>
+    <style>
+        body { font-family: 'Inter', sans-serif; background-color: #f1f5f9; }
+        /* Custom scrollbar */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+        /* Safe tap highlight removal for mobile PWA feel */
+        button, select, input, textarea { -webkit-tap-highlight-color: transparent; }
+        @keyframes pulseSlow {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.6; }
+        }
+        .pulse-dot { animation: pulseSlow 1.8s infinite ease-in-out; }
+    </style>
+</head>
+<body class="text-slate-800 min-h-screen flex flex-col">
+
+    <!-- ==================== HEADER ==================== -->
+    <header class="bg-slate-900 text-white sticky top-0 z-40 shadow-lg border-b border-slate-800">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex flex-col md:flex-row md:items-center md:justify-between py-3 gap-3">
+                <!-- Brand -->
+                <div class="flex items-center gap-3 min-w-0">
+                    <div class="w-10 h-10 rounded-xl bg-emerald-500 text-slate-950 flex items-center justify-center shadow shrink-0">
+                        <i data-lucide="shield-check" class="w-6 h-6 stroke-[2.5]"></i>
+                    </div>
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-2">
+                            <h1 class="text-base sm:text-lg font-black tracking-tight leading-none">FleetP2H Pro</h1>
+                            <span class="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-[10px] font-bold text-emerald-400">
+                                <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 pulse-dot"></span>
+                                18 Des 2026
+                            </span>
+                            <span id="dbStatusBadge" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-[10px] font-bold text-amber-300">
+                                <span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
+                                Menghubungkan DB...
+                            </span>
+                        </div>
+                        <p class="text-[11px] text-slate-400 mt-1 truncate">Daily Pre-Trip Inspection &amp; Safety Compliance</p>
+                    </div>
+                </div>
+
+                <!-- Role Switcher & Reset -->
+                <div class="flex items-center justify-between md:justify-end gap-2">
+                    <div class="flex bg-slate-800 p-1 rounded-xl border border-slate-700/80 flex-1 sm:flex-initial">
+                        <button id="btnRoleHSE" onclick="switchRole('hse')"
+                            class="flex-1 sm:flex-initial px-3 py-2 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 bg-emerald-500 text-slate-950 shadow">
+                            <i data-lucide="clipboard-check" class="w-4 h-4"></i>
+                            <span>Tim HSE / Driver</span>
+                        </button>
+                        <button id="btnRoleMgmt" onclick="switchRole('mgmt')"
+                            class="flex-1 sm:flex-initial px-3 py-2 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 text-slate-300 hover:text-white">
+                            <i data-lucide="layout-dashboard" class="w-4 h-4"></i>
+                            <span>Manajemen / HSE Lead</span>
+                        </button>
+                    </div>
+                    <button onclick="openResetModal()" title="Reset Demo Data"
+                        class="px-2.5 py-2 rounded-xl border border-slate-700 hover:border-amber-400/60 text-slate-300 hover:text-amber-400 text-xs font-semibold transition flex items-center gap-1.5 shrink-0">
+                        <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+                        <span class="hidden sm:inline">Reset Demo</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- ==================== MAIN ==================== -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-5 space-y-5">
+
+        <!-- ==================== VIEW 1: TIM HSE / DRIVER ==================== -->
+        <section id="viewHSE" class="space-y-4 max-w-3xl mx-auto">
+            <!-- Intro Banner -->
+            <div class="bg-white rounded-xl p-4 border border-slate-200 shadow-sm flex items-start gap-3">
+                <div class="w-9 h-9 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+                    <i data-lucide="clipboard-list" class="w-5 h-5"></i>
+                </div>
+                <div class="min-w-0">
+                    <h2 class="text-sm font-bold text-slate-900">Formulir P2H Harian Sebelum Operasi</h2>
+                    <p class="text-xs text-slate-500 mt-0.5">Periksa seluruh item checklist. Item bertanda <span class="px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 font-bold text-[10px]">KRITIS</span> yang bernilai <strong>Not OK</strong> akan otomatis mengunci status unit menjadi <strong>UNSAFE / DO NOT OPERATE</strong>.</p>
+                </div>
+            </div>
+
+            <form id="p2hForm" onsubmit="handleSubmitP2H(event)" class="space-y-4">
+                <!-- Card 1: Info Pemeriksaan -->
+                <div class="bg-white rounded-xl p-4 sm:p-5 border border-slate-200 shadow-sm space-y-4">
+                    <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
+                        <h3 class="text-xs font-extrabold uppercase tracking-wider text-slate-700 flex items-center gap-2">
+                            <i data-lucide="truck" class="w-4 h-4 text-emerald-600"></i>
+                            Informasi Unit &amp; Pemeriksa
+                        </h3>
+                        <span id="selectedUnitStatusBadge" class="hidden px-2.5 py-0.5 rounded-full text-[10px] font-bold"></span>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                        <!-- Register Number -->
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1.5">Register Number <span class="text-rose-500">*</span></label>
+                            <select id="inUnit" required onchange="onUnitChange()"
+                                class="w-full px-3.5 py-2.5 text-sm font-semibold bg-slate-50 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500">
+                                <option value="">-- Pilih Unit --</option>
+                            </select>
+                        </div>
+
+                        <!-- Tipe Unit (Auto) -->
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1.5">Tipe Unit</label>
+                            <input id="inUnitType" type="text" readonly placeholder="Otomatis terisi..."
+                                class="w-full px-3.5 py-2.5 text-sm font-semibold bg-slate-100 text-slate-600 border border-slate-200 rounded-xl cursor-not-allowed">
+                        </div>
+
+                        <!-- Nama Pemeriksa -->
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1.5">Nama Pemeriksa (HSE / Driver) <span class="text-rose-500">*</span></label>
+                            <input id="inInspector" type="text" required placeholder="Contoh: Budi Santoso"
+                                class="w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500">
+                        </div>
+
+                        <!-- Shift & HM/KM -->
+                        <div class="grid grid-cols-2 gap-2.5">
+                            <div>
+                                <label class="block text-xs font-bold text-slate-700 mb-1.5">Shift <span class="text-rose-500">*</span></label>
+                                <select id="inShift" required
+                                    class="w-full px-3 py-2.5 text-sm font-semibold bg-slate-50 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                                    <option value="Pagi">Pagi</option>
+                                    <option value="Malam">Malam</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-slate-700 mb-1.5">HM / KM Awal <span class="text-rose-500">*</span></label>
+                                <input id="inMeter" type="number" required min="0" step="1" placeholder="Contoh: 12450"
+                                    class="w-full px-3 py-2.5 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Checklist Action Bar -->
+                <div class="flex flex-wrap items-center justify-between gap-2 px-1">
+                    <div>
+                        <h3 class="text-sm font-extrabold text-slate-900">Daftar Pemeriksaan (13 Item)</h3>
+                        <p class="text-[11px] text-slate-500">Ketuk tombol OK / Not OK / N/A pada setiap item</p>
+                    </div>
+                    <button type="button" onclick="setAllItemsOK()"
+                        class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-xs font-bold shadow-sm transition flex items-center gap-1.5">
+                        <i data-lucide="check-check" class="w-4 h-4"></i>
+                        Set Semua OK
+                    </button>
+                </div>
+
+                <!-- Checklist Categories Container -->
+                <div id="checklistContainer" class="space-y-4">
+                    <!-- Populated by JS -->
+                </div>
+
+                <!-- Live Status Warning / Result Banner -->
+                <div id="liveStatusBanner" class="rounded-xl p-4 border-2 transition-all">
+                    <!-- Populated by JS -->
+                </div>
+
+                <!-- Submit Button -->
+                <div class="pt-1 pb-6">
+                    <button type="submit"
+                        class="w-full py-3.5 px-6 rounded-xl bg-slate-900 hover:bg-slate-800 active:scale-[0.99] text-white font-extrabold text-sm shadow-lg transition flex items-center justify-center gap-2">
+                        <i data-lucide="save" class="w-5 h-5 text-emerald-400"></i>
+                        <span>Simpan Hasil P2H</span>
+                    </button>
+                </div>
+            </form>
+        </section>
+
+        <!-- ==================== VIEW 2: MANAJEMEN / HSE LEAD ==================== -->
+        <section id="viewMgmt" class="hidden space-y-5">
+            <!-- Sub-menu Navigation (Daily vs Weekly/Monthly Trend) -->
+            <div class="bg-white rounded-xl p-1.5 border border-slate-200 shadow-sm inline-flex flex-wrap gap-1 w-full sm:w-auto">
+                <button id="subTabDaily" onclick="switchMgmtSubTab('daily')"
+                    class="flex-1 sm:flex-initial px-4 py-2 rounded-lg text-xs font-extrabold transition-all flex items-center justify-center gap-2 bg-slate-900 text-white shadow-sm">
+                    <i data-lucide="activity" class="w-4 h-4 text-emerald-400"></i>
+                    <span>Monitoring Harian (Live)</span>
+                </button>
+                <button id="subTabTrend" onclick="switchMgmtSubTab('trend')"
+                    class="flex-1 sm:flex-initial px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-2 text-slate-600 hover:bg-slate-100">
+                    <i data-lucide="trending-up" class="w-4 h-4 text-amber-500"></i>
+                    <span>Laporan Tren (Weekly / Monthly)</span>
+                </button>
+            </div>
+
+            <!-- SUB-MENU 1: MONITORING HARIAN (LIVE) -->
+            <div id="mgmtDailyPanel" class="space-y-5">
+                <!-- 5 KPI Cards -->
+                <div class="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4" id="kpiContainer">
+                    <!-- Populated by JS -->
+                </div>
+
+                <!-- Alert Card for UNSAFE Units -->
+                <div id="unsafeAlertCard" class="hidden bg-rose-50 border-2 border-rose-300 rounded-xl p-4 shadow-sm">
+                    <!-- Populated by JS -->
+                </div>
+
+                <!-- Filter & Search Bar -->
+                <div class="bg-white rounded-xl p-3.5 sm:p-4 border border-slate-200 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                    <div class="flex flex-wrap gap-1.5" id="mgmtFilterButtons">
+                        <button onclick="setMgmtFilter('ALL')" data-filter="ALL" class="mgmt-chip px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-900 text-white transition">Semua</button>
+                        <button onclick="setMgmtFilter('SAFE')" data-filter="SAFE" class="mgmt-chip px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 transition">Layak Operasi</button>
+                        <button onclick="setMgmtFilter('UNSAFE')" data-filter="UNSAFE" class="mgmt-chip px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 transition">Unsafe / Hold</button>
+                        <button onclick="setMgmtFilter('PENDING')" data-filter="PENDING" class="mgmt-chip px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 transition">Belum P2H</button>
+                    </div>
+
+                    <div class="flex items-center gap-2">
+                        <div class="relative flex-1 sm:w-56">
+                            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+                            <input id="mgmtSearch" type="text" oninput="renderMgmtList()" placeholder="Cari Register Number..."
+                                class="w-full pl-9 pr-3 py-2 text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-slate-900/15">
+                        </div>
+                        <button onclick="exportCSV()"
+                            class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-sm transition flex items-center gap-1.5 shrink-0">
+                            <i data-lucide="download" class="w-4 h-4"></i>
+                            <span class="hidden sm:inline">Export CSV</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Rekap P2H Hari Ini (Desktop Table) -->
+                <div class="hidden md:block bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse">
+                            <thead>
+                                <tr class="bg-slate-900 text-white text-[11px] uppercase tracking-wider font-bold">
+                                    <th class="py-3 px-4">Register Number</th>
+                                    <th class="py-3 px-4">Tipe Unit</th>
+                                    <th class="py-3 px-4">Status</th>
+                                    <th class="py-3 px-4">Waktu &amp; Shift</th>
+                                    <th class="py-3 px-4">Pemeriksa</th>
+                                    <th class="py-3 px-4 text-right">HM / KM</th>
+                                    <th class="py-3 px-4">Ringkasan Temuan</th>
+                                    <th class="py-3 px-4 text-center">Aksi</th>
+                                </tr>
+                            </thead>
+                            <tbody id="mgmtTableBody" class="divide-y divide-slate-100 text-xs">
+                                <!-- Populated by JS -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Rekap P2H Hari Ini (Mobile Cards) -->
+                <div id="mgmtMobileCards" class="md:hidden space-y-3">
+                    <!-- Populated by JS -->
+                </div>
+            </div>
+
+            <!-- SUB-MENU 2: LAPORAN TREN (WEEKLY / MONTHLY) -->
+            <div id="mgmtTrendPanel" class="hidden space-y-5">
+                <!-- Period Controls & Export -->
+                <div class="bg-white rounded-xl p-3.5 sm:p-4 border border-slate-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div class="flex items-center gap-2">
+                        <div class="inline-flex bg-slate-100 p-1 rounded-xl border border-slate-200">
+                            <button id="btnPeriod7" onclick="setTrendPeriod(7)"
+                                class="px-3.5 py-1.5 rounded-lg text-xs font-extrabold transition bg-slate-900 text-white shadow-sm">
+                                Mingguan (7 Hari)
+                            </button>
+                            <button id="btnPeriod30" onclick="setTrendPeriod(30)"
+                                class="px-3.5 py-1.5 rounded-lg text-xs font-bold transition text-slate-600 hover:text-slate-900">
+                                Bulanan (30 Hari)
+                            </button>
+                        </div>
+                        <span id="trendPeriodSubtitle" class="hidden lg:inline text-xs font-semibold text-slate-500">12 Des – 18 Des 2026</span>
+                    </div>
+                    <button onclick="exportTrendCSV()"
+                        class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-sm transition flex items-center justify-center gap-1.5 shrink-0">
+                        <i data-lucide="download" class="w-4 h-4"></i>
+                        <span>Export CSV Laporan Tren</span>
+                    </button>
+                </div>
+
+                <!-- 4 Summary KPI Cards -->
+                <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4" id="trendKpiContainer">
+                    <!-- Populated by JS -->
+                </div>
+
+                <!-- Chart 1: Tren Kepatuhan P2H (%) -->
+                <div class="bg-white rounded-xl p-4 sm:p-5 border border-slate-200 shadow-sm">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4 pb-2.5 border-b border-slate-100">
+                        <div>
+                            <h3 class="text-xs sm:text-sm font-extrabold text-slate-900 uppercase tracking-wide">Tren Kepatuhan P2H (%)</h3>
+                            <p class="text-[11px] text-slate-500">Persentase unit yang melaksanakan inspeksi P2H setiap hari</p>
+                        </div>
+                        <span id="chartAvgBadge" class="self-start sm:self-auto px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-bold">Rata-rata: -%</span>
+                    </div>
+                    <div class="relative w-full h-64 sm:h-72">
+                        <canvas id="complianceChart"></canvas>
+                    </div>
+                </div>
+
+                <!-- 2-Column Analytics Panel -->
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+                    <!-- Left: Top Temuan (Not OK) -->
+                    <div class="lg:col-span-6 bg-white rounded-xl p-4 sm:p-5 border border-slate-200 shadow-sm flex flex-col">
+                        <div class="flex items-center justify-between mb-4 pb-2.5 border-b border-slate-100">
+                            <div>
+                                <h3 class="text-xs sm:text-sm font-extrabold text-slate-900 uppercase tracking-wide">Top Temuan (Not OK)</h3>
+                                <p class="text-[11px] text-slate-500">Item checklist yang paling sering gagal selama periode</p>
+                            </div>
+                            <span id="topFindingsTotalBadge" class="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 text-[10px] font-bold">0 Temuan</span>
+                        </div>
+                        <div class="overflow-x-auto flex-1">
+                            <table class="w-full text-left border-collapse">
+                                <thead>
+                                    <tr class="text-[10px] font-bold text-slate-400 uppercase tracking-wider border-b border-slate-100">
+                                        <th class="pb-2 pr-2">Item Checklist</th>
+                                        <th class="pb-2 px-2 w-[36%]">Distribusi</th>
+                                        <th class="pb-2 px-2 text-right">Kasus</th>
+                                        <th class="pb-2 pl-2 text-right">Porsi</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="topFindingsBody" class="divide-y divide-slate-50 text-xs">
+                                    <!-- Populated by JS -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- Right: Unit Langganan Temuan -->
+                    <div class="lg:col-span-6 bg-white rounded-xl p-4 sm:p-5 border border-slate-200 shadow-sm flex flex-col">
+                        <div class="flex items-center justify-between mb-4 pb-2.5 border-b border-slate-100">
+                            <div>
+                                <h3 class="text-xs sm:text-sm font-extrabold text-slate-900 uppercase tracking-wide">Unit Langganan Temuan</h3>
+                                <p class="text-[11px] text-slate-500">Unit dengan status UNSAFE atau Not OK terbanyak</p>
+                            </div>
+                            <span class="px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 text-[10px] font-bold">Prioritas Maintenance</span>
+                        </div>
+                        <div id="repeatOffendersList" class="space-y-2.5">
+                            <!-- Populated by JS -->
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Audit & Kedisiplinan Pemeriksa -->
+                <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+                    <div class="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between gap-2">
+                        <div>
+                            <h3 class="text-xs sm:text-sm font-extrabold text-slate-900 uppercase tracking-wide">Audit &amp; Kedisiplinan Pemeriksa</h3>
+                            <p class="text-[11px] text-slate-500">Rekap total inspeksi, temuan, dan rasio follow-up per pemeriksa</p>
+                        </div>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse">
+                            <thead>
+                                <tr class="bg-slate-900 text-white text-[10px] uppercase tracking-wider font-bold">
+                                    <th class="py-3 px-4">Nama Pemeriksa</th>
+                                    <th class="py-3 px-4">Shift</th>
+                                    <th class="py-3 px-4 text-center">Total Inspeksi</th>
+                                    <th class="py-3 px-4 text-center">Total Temuan Ditemukan</th>
+                                    <th class="py-3 px-4 text-center">% Follow-Up / Closed</th>
+                                </tr>
+                            </thead>
+                            <tbody id="inspectorAuditBody" class="divide-y divide-slate-100 text-xs">
+                                <!-- Populated by JS -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- Footer -->
+    <footer class="mt-auto py-4 text-center text-[11px] text-slate-400 border-t border-slate-200 bg-white">
+        FleetP2H Pro &copy; 2026 &bull; Daily Pre-Trip Inspection &amp; Safety Compliance &bull; Tersimpan lokal di browser (localStorage).
+    </footer>
+
+    <!-- ==================== MODAL: DETAIL / AUDIT ==================== -->
+    <div id="modalAudit" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4">
+        <div class="bg-white rounded-xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col border border-slate-200 overflow-hidden">
+            <div class="bg-slate-900 text-white px-5 py-4 flex items-center justify-between shrink-0">
+                <div>
+                    <h3 id="auditTitle" class="text-base font-extrabold">Detail Audit P2H</h3>
+                    <p id="auditSubtitle" class="text-[11px] text-slate-300 mt-0.5">-</p>
+                </div>
+                <button onclick="closeModal('modalAudit')" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <div id="auditBody" class="p-5 overflow-y-auto space-y-4 text-sm">
+                <!-- Populated by JS -->
+            </div>
+            <div class="bg-slate-50 px-5 py-3 border-t border-slate-200 flex justify-end shrink-0">
+                <button onclick="closeModal('modalAudit')" class="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl transition">
+                    Tutup
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== MODAL: RESET DEMO ==================== -->
+    <div id="modalReset" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4">
+        <div class="bg-white rounded-xl shadow-2xl w-full max-w-sm p-5 border border-slate-200">
+            <div class="w-11 h-11 rounded-full bg-amber-100 text-amber-600 flex items-center justify-center mb-3">
+                <i data-lucide="rotate-ccw" class="w-5 h-5"></i>
+            </div>
+            <h3 class="text-base font-bold text-slate-900">Reset Data Demo P2H?</h3>
+            <p class="text-xs text-slate-500 mt-1 mb-4">Seluruh input hari ini akan dikembalikan ke data awal (5 Safe, 2 Unsafe, 5 Belum P2H).</p>
+            <div class="flex justify-end gap-2">
+                <button onclick="closeModal('modalReset')" class="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl">Batal</button>
+                <button onclick="confirmResetDemo()" class="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-xl">Ya, Reset</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="fixed bottom-5 right-5 z-50 hidden transform transition-all duration-300 translate-y-2 opacity-0">
+        <div id="toastBox" class="bg-slate-900 text-white px-4 py-3 rounded-xl shadow-xl border border-slate-700 flex items-center gap-2.5 text-xs font-semibold max-w-xs">
+            <i id="toastIcon" data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400 shrink-0"></i>
+            <span id="toastText">Berhasil!</span>
+        </div>
+    </div>
+
+    <script>
+        // ==================== SUPABASE CONFIG ====================
+        const SUPABASE_URL = 'https://uhuhhlzdqtmulkzqekqq.supabase.co';
+        const SUPABASE_KEY = 'sb_publishable_rNRAsgSQLZileObcmhydpQ_XY__GpW1';
+        const COMPANY_CODE = 'KMP';
+        let supabaseClient = null;
+        let activeCompanyId = null;
+        let isDbConnected = false;
+
+        // ==================== CONSTANTS & MASTER DATA ====================
+        const STORAGE_KEY = 'fleetp2h_pro_v1';
+        const HISTORY_STORAGE_KEY = 'fleetp2h_pro_history_v1';
+        const TODAY_ISO = '2026-12-18';
+        const TODAY_LABEL = '18 Des 2026';
+
+        let MASTER_UNITS = [
+            { reg: 'LV-01', type: 'Light Vehicle' },
+            { reg: 'LV-02', type: 'Light Vehicle' },
+            { reg: 'LV-03', type: 'Light Vehicle' },
+            { reg: 'LV-04', type: 'Light Vehicle' }
+        ];
+
+        const CHECKLIST_CATEGORIES = [
+            {
+                id: 'mesin',
+                title: 'a. Mesin & Cairan',
+                icon: 'droplets',
+                items: [
+                    { id: 'm1', label: 'Level Oli Mesin', critical: false },
+                    { id: 'm2', label: 'Air Radiator / Coolant', critical: false },
+                    { id: 'm3', label: 'Kebocoran Oli / BBM', critical: true }
+                ]
+            },
+            {
+                id: 'rem',
+                title: 'b. Rem & Kemudi',
+                icon: 'disc',
+                items: [
+                    { id: 'r1', label: 'Rem Utama & Parking Brake', critical: true },
+                    { id: 'r2', label: 'Fungsi Kemudi / Steering', critical: true }
+                ]
+            },
+            {
+                id: 'ban',
+                title: 'c. Ban & Kaki-kaki',
+                icon: 'circle-dot',
+                items: [
+                    { id: 'b1', label: 'Kondisi & Tekanan Ban', critical: true },
+                    { id: 'b2', label: 'Baut Roda & Per / Spring', critical: true }
+                ]
+            },
+            {
+                id: 'lampu',
+                title: 'd. Lampu & Kelistrikan',
+                icon: 'lightbulb',
+                items: [
+                    { id: 'l1', label: 'Lampu Utama, Rem & Sein', critical: false },
+                    { id: 'l2', label: 'Klakson & Alarm Mundur', critical: false },
+                    { id: 'l3', label: 'Wiper & Kaca Spion', critical: false }
+                ]
+            },
+            {
+                id: 'safety',
+                title: 'e. Safety Equipment',
+                icon: 'shield-alert',
+                items: [
+                    { id: 's1', label: 'APAR & Tekanan', critical: true },
+                    { id: 's2', label: 'Sabuk Pengaman / Seatbelt', critical: true },
+                    { id: 's3', label: 'Kotak P3K & Segitiga Pengaman', critical: false }
+                ]
+            }
+        ];
+
+        const ALL_ITEMS = CHECKLIST_CATEGORIES.flatMap(c => c.items);
+
+        // Build clean default checklist result map
+        function createAllOKResults() {
+            const res = {};
+            ALL_ITEMS.forEach(item => {
+                res[item.id] = { status: 'OK', note: '', photo: '' };
+            });
+            return res;
+        }
+
+        // Pre-populate: 5 SAFE, 2 UNSAFE, 5 BELUM P2H
+        function getInitialDemoRecords() {
+            const safe1 = createAllOKResults();
+            const safe2 = createAllOKResults();
+            const safe3 = createAllOKResults();
+            const safe4 = createAllOKResults();
+            const safe5 = createAllOKResults();
+
+            const unsafe1 = createAllOKResults();
+            unsafe1['r1'] = {
+                status: 'Not OK',
+                note: 'Rem utama terasa ngempos dan tekanan angin lambat naik, berisiko saat hauling turunan.',
+                photo: ''
+            };
+            unsafe1['l2'] = {
+                status: 'Not OK',
+                note: 'Alarm mundur mati total.',
+                photo: ''
+            };
+
+            const unsafe2 = createAllOKResults();
+            unsafe2['b1'] = {
+                status: 'Not OK',
+                note: 'Ban belakang kiri sisi luar sobek dinding samping sepanjang ±8 cm.',
+                photo: ''
+            };
+            unsafe2['s1'] = {
+                status: 'Not OK',
+                note: 'Jarum tekanan APAR sudah di zona merah (drop).',
+                photo: ''
+            };
+
+            return {
+                'KMP-001': {
+                    reg: 'KMP-001', type: 'Dump Truck', inspector: 'Budi Santoso', shift: 'Pagi',
+                    meter: 124580, timestamp: '18 Des 2026, 06:12 WIB', status: 'SAFE',
+                    items: safe1, notOkCount: 0, criticalNotOkCount: 0
+                },
+                'KMP-013': {
+                    reg: 'KMP-013', type: 'Dump Truck', inspector: 'Rudi Hartono', shift: 'Pagi',
+                    meter: 98210, timestamp: '18 Des 2026, 06:25 WIB', status: 'UNSAFE',
+                    items: unsafe1, notOkCount: 2, criticalNotOkCount: 1
+                },
+                'KMP-021': {
+                    reg: 'KMP-021', type: 'Dump Truck', inspector: 'Agus Setiawan', shift: 'Pagi',
+                    meter: 110440, timestamp: '18 Des 2026, 06:34 WIB', status: 'SAFE',
+                    items: safe2, notOkCount: 0, criticalNotOkCount: 0
+                },
+                'KMP-024': {
+                    reg: 'KMP-024', type: 'Dump Truck', inspector: 'Dedi Kurniawan', shift: 'Pagi',
+                    meter: 87620, timestamp: '18 Des 2026, 06:48 WIB', status: 'UNSAFE',
+                    items: unsafe2, notOkCount: 2, criticalNotOkCount: 2
+                },
+                'KMP-030': {
+                    reg: 'KMP-030', type: 'Dump Truck', inspector: 'Fajar Pratama', shift: 'Pagi',
+                    meter: 132900, timestamp: '18 Des 2026, 07:05 WIB', status: 'SAFE',
+                    items: safe3, notOkCount: 0, criticalNotOkCount: 0
+                },
+                'LV-01': {
+                    reg: 'LV-01', type: 'Light Vehicle', inspector: 'Hendra Wijaya', shift: 'Pagi',
+                    meter: 45120, timestamp: '18 Des 2026, 06:40 WIB', status: 'SAFE',
+                    items: safe4, notOkCount: 0, criticalNotOkCount: 0
+                },
+                'LV-02': {
+                    reg: 'LV-02', type: 'Light Vehicle', inspector: 'Siti Rahma (HSE)', shift: 'Pagi',
+                    meter: 39815, timestamp: '18 Des 2026, 07:10 WIB', status: 'SAFE',
+                    items: safe5, notOkCount: 0, criticalNotOkCount: 0
+                }
+                // KMP-051, KMP-072, KMP-104, LV-03, LV-04 => BELUM P2H
+            };
+        }
+
+        // ==================== STATE ====================
+        let p2hRecords = {};
+        let historyRecords = []; // 30 days of historical daily records (excluding/syncing today)
+        let formState = {}; // itemId -> { status: 'OK'|'Not OK'|'N/A', note: '', photo: '' }
+        let currentRole = 'hse';
+        let currentMgmtSubTab = 'daily';
+        let currentMgmtFilter = 'ALL';
+        let currentTrendDays = 7;
+        let complianceChartInstance = null;
+
+        function initFormState() {
+            formState = createAllOKResults();
+        }
+
+        function saveData() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(p2hRecords));
+            } catch (e) {
+                console.warn('Gagal simpan ke localStorage:', e);
+            }
+        }
+
+        function saveHistoryData() {
+            try {
+                localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(historyRecords));
+            } catch (e) {
+                console.warn('Gagal simpan histori ke localStorage:', e);
+            }
+        }
+
+        function loadData() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                p2hRecords = raw ? JSON.parse(raw) : getInitialDemoRecords();
+            } catch (e) {
+                p2hRecords = getInitialDemoRecords();
+            }
+            try {
+                const rawHist = localStorage.getItem(HISTORY_STORAGE_KEY);
+                historyRecords = rawHist ? JSON.parse(rawHist) : generateHistoricalDemoData();
+            } catch (e) {
+                historyRecords = generateHistoricalDemoData();
+            }
+        }
+
+        function generateHistoricalDemoData() {
+            const list = [];
+            const inspectors = [
+                { name: 'Budi Santoso', shift: 'Pagi' },
+                { name: 'Rudi Hartono', shift: 'Pagi' },
+                { name: 'Agus Setiawan', shift: 'Malam' },
+                { name: 'Siti Rahma (HSE)', shift: 'Pagi' }
+            ];
+            const end = new Date(2026, 11, 17);
+            for (let i = 29; i >= 0; i--) {
+                const d = new Date(end);
+                d.setDate(d.getDate() - i);
+                const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+                MASTER_UNITS.forEach((u, idx) => {
+                    if ((i + idx) % 7 === 0) return;
+                    const insp = inspectors[(i + idx) % inspectors.length];
+                    const hasIssue = (i * 3 + idx * 5) % 11 === 0;
+                    const isCritical = hasIssue && (idx % 2 === 0);
+                    const failedItemIds = hasIssue ? (isCritical ? ['r1'] : ['l2']) : [];
+                    list.push({
+                        date: iso,
+                        reg: u.reg,
+                        type: u.type,
+                        inspector: insp.name,
+                        shift: insp.shift,
+                        status: isCritical ? 'UNSAFE' : (hasIssue ? 'SAFE_NOTE' : 'SAFE'),
+                        notOkCount: failedItemIds.length,
+                        criticalNotOkCount: isCritical ? 1 : 0,
+                        failedItemIds,
+                        followedUp: !hasIssue || (i % 2 === 0)
+                    });
+                });
+            }
+            return list;
+        }
+
+        function setDbBadge(connected, label) {
+            const el = document.getElementById('dbStatusBadge');
+            if (!el) return;
+            if (connected) {
+                el.className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-950/80 border border-emerald-500/40 text-[10px] font-bold text-emerald-300';
+                el.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-400 pulse-dot"></span>${escapeHtml(label || 'Supabase Live')}`;
+            } else {
+                el.className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-950/80 border border-amber-500/40 text-[10px] font-bold text-amber-300';
+                el.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>${escapeHtml(label || 'Mode Lokal')}`;
+            }
+        }
+
+        async function initSupabaseData() {
+            try {
+                if (!window.supabase || !window.supabase.createClient) {
+                    throw new Error('Supabase SDK belum termuat.');
+                }
+                supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+                // 1. Ambil data company aktif (KMP)
+                const { data: comp, error: compErr } = await supabaseClient
+                    .from('companies')
+                    .select('id, name, code')
+                    .eq('code', COMPANY_CODE)
+                    .single();
+                if (compErr) throw compErr;
+                activeCompanyId = comp.id;
+
+                // 2. Ambil daftar unit dari tabel units
+                const { data: unitRows, error: unitErr } = await supabaseClient
+                    .from('units')
+                    .select('id, register_number, unit_type')
+                    .eq('company_id', activeCompanyId)
+                    .order('register_number', { ascending: true });
+                if (unitErr) throw unitErr;
+
+                const unitIdMap = {};
+                if (unitRows && unitRows.length > 0) {
+                    MASTER_UNITS = unitRows.map(u => {
+                        unitIdMap[u.id] = { reg: u.register_number, type: u.unit_type };
+                        return { id: u.id, reg: u.register_number, type: u.unit_type };
+                    });
+                }
+
+                // 3. Ambil histori inspeksi P2H 30 hari terakhir
+                const { data: inspRows, error: inspErr } = await supabaseClient
+                    .from('p2h_inspections')
+                    .select('*')
+                    .eq('company_id', activeCompanyId)
+                    .order('created_at', { ascending: false })
+                    .limit(500);
+                if (inspErr) throw inspErr;
+
+                const todayMap = {};
+                const histList = [];
+                (inspRows || []).forEach(row => {
+                    const uMeta = unitIdMap[row.unit_id];
+                    if (!uMeta) return;
+                    const created = new Date(row.created_at);
+                    const jam = String(created.getHours()).padStart(2, '0');
+                    const mnt = String(created.getMinutes()).padStart(2, '0');
+                    const itemsObj = row.checklist_json || createAllOKResults();
+                    const failedItemIds = ALL_ITEMS.filter(it => itemsObj[it.id] && itemsObj[it.id].status === 'Not OK').map(it => it.id);
+
+                    if (row.inspection_date === TODAY_ISO) {
+                        if (!todayMap[uMeta.reg]) {
+                            todayMap[uMeta.reg] = {
+                                dbId: row.id,
+                                reg: uMeta.reg,
+                                type: uMeta.type,
+                                inspector: row.inspector_name,
+                                shift: row.shift,
+                                meter: row.meter_reading || 0,
+                                timestamp: `${TODAY_LABEL}, ${jam}:${mnt} WIB`,
+                                status: row.overall_status,
+                                items: itemsObj,
+                                notOkCount: row.not_ok_count || failedItemIds.length,
+                                criticalNotOkCount: row.critical_not_ok_count || 0
+                            };
+                        }
+                    } else {
+                        histList.push({
+                            date: row.inspection_date,
+                            reg: uMeta.reg,
+                            type: uMeta.type,
+                            inspector: row.inspector_name,
+                            shift: row.shift,
+                            status: row.overall_status,
+                            notOkCount: row.not_ok_count || failedItemIds.length,
+                            criticalNotOkCount: row.critical_not_ok_count || 0,
+                            failedItemIds,
+                            followedUp: failedItemIds.length === 0
+                        });
+                    }
+                });
+
+                p2hRecords = todayMap;
+                historyRecords = histList;
+                isDbConnected = true;
+                setDbBadge(true, `Supabase Live (${MASTER_UNITS.length} Unit)`);
+                showToast(`Terhubung ke Supabase! ${MASTER_UNITS.length} unit dimuat.`, 'emerald');
+            } catch (err) {
+                console.error('Supabase init error:', err);
+                isDbConnected = false;
+                const errMsg = (err && (err.message || err.details)) ? (err.message || err.details) : 'Cek koneksi/izin tabel';
+                setDbBadge(false, 'Mode Lokal');
+                loadData();
+                showToast(`Gagal konek Supabase: ${errMsg}`, 'amber');
+            }
+        }
+
+        function refreshIcons() {
+            if (window.lucide) lucide.createIcons();
+        }
+
+        // ==================== ROLE SWITCHER ====================
+        function switchRole(role) {
+            currentRole = role;
+            const btnHSE = document.getElementById('btnRoleHSE');
+            const btnMgmt = document.getElementById('btnRoleMgmt');
+            const viewHSE = document.getElementById('viewHSE');
+            const viewMgmt = document.getElementById('viewMgmt');
+
+            if (role === 'hse') {
+                btnHSE.className = 'flex-1 sm:flex-initial px-3 py-2 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 bg-emerald-500 text-slate-950 shadow';
+                btnMgmt.className = 'flex-1 sm:flex-initial px-3 py-2 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 text-slate-300 hover:text-white';
+                viewHSE.classList.remove('hidden');
+                viewMgmt.classList.add('hidden');
+                populateUnitDropdown();
+            } else {
+                btnMgmt.className = 'flex-1 sm:flex-initial px-3 py-2 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 bg-amber-400 text-slate-950 shadow';
+                btnHSE.className = 'flex-1 sm:flex-initial px-3 py-2 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 text-slate-300 hover:text-white';
+                viewHSE.classList.add('hidden');
+                viewMgmt.classList.remove('hidden');
+                switchMgmtSubTab(currentMgmtSubTab);
+            }
+            refreshIcons();
+        }
+
+        function switchMgmtSubTab(tab) {
+            currentMgmtSubTab = tab;
+            const btnDaily = document.getElementById('subTabDaily');
+            const btnTrend = document.getElementById('subTabTrend');
+            const panelDaily = document.getElementById('mgmtDailyPanel');
+            const panelTrend = document.getElementById('mgmtTrendPanel');
+
+            if (tab === 'daily') {
+                btnDaily.className = 'flex-1 sm:flex-initial px-4 py-2 rounded-lg text-xs font-extrabold transition-all flex items-center justify-center gap-2 bg-slate-900 text-white shadow-sm';
+                btnTrend.className = 'flex-1 sm:flex-initial px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-2 text-slate-600 hover:bg-slate-100';
+                panelDaily.classList.remove('hidden');
+                panelTrend.classList.add('hidden');
+                renderMgmtDashboard();
+            } else {
+                btnTrend.className = 'flex-1 sm:flex-initial px-4 py-2 rounded-lg text-xs font-extrabold transition-all flex items-center justify-center gap-2 bg-slate-900 text-white shadow-sm';
+                btnDaily.className = 'flex-1 sm:flex-initial px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-2 text-slate-600 hover:bg-slate-100';
+                panelDaily.classList.add('hidden');
+                panelTrend.classList.remove('hidden');
+                renderTrendDashboard();
+            }
+            refreshIcons();
+        }
+
+        // ==================== VIEW 1: TIM HSE / DRIVER ====================
+        function populateUnitDropdown() {
+            const select = document.getElementById('inUnit');
+            if (!select) return;
+            const prevVal = select.value;
+
+            const optionsHtml = MASTER_UNITS.map(u => {
+                const rec = p2hRecords[u.reg];
+                let tag = '[Belum P2H]';
+                if (rec) {
+                    if (rec.status === 'UNSAFE') tag = '[UNSAFE]';
+                    else if (rec.status === 'SAFE_NOTE') tag = '[SAFE w/ Note]';
+                    else tag = '[Sudah P2H]';
+                }
+                return `<option value="${u.reg}">${u.reg} — ${u.type} ${tag}</option>`;
+            }).join('');
+
+            select.innerHTML = `<option value="">-- Pilih Unit --</option>${optionsHtml}`;
+            if (prevVal && MASTER_UNITS.some(u => u.reg === prevVal)) {
+                select.value = prevVal;
+            }
+        }
+
+        function onUnitChange() {
+            const reg = document.getElementById('inUnit').value;
+            const typeInput = document.getElementById('inUnitType');
+            const badge = document.getElementById('selectedUnitStatusBadge');
+
+            if (!reg) {
+                typeInput.value = '';
+                badge.classList.add('hidden');
+                initFormState();
+                renderChecklist();
+                return;
+            }
+
+            const unit = MASTER_UNITS.find(u => u.reg === reg);
+            typeInput.value = unit ? unit.type : '';
+
+            const existing = p2hRecords[reg];
+            if (existing) {
+                document.getElementById('inInspector').value = existing.inspector || '';
+                document.getElementById('inShift').value = existing.shift || 'Pagi';
+                document.getElementById('inMeter').value = existing.meter || '';
+                formState = JSON.parse(JSON.stringify(existing.items || createAllOKResults()));
+
+                badge.classList.remove('hidden');
+                if (existing.status === 'UNSAFE') {
+                    badge.className = 'px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700 border border-rose-200';
+                    badge.textContent = 'Sudah P2H: UNSAFE';
+                } else if (existing.status === 'SAFE_NOTE') {
+                    badge.className = 'px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200';
+                    badge.textContent = 'Sudah P2H: SAFE w/ Note';
+                } else {
+                    badge.className = 'px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700 border border-emerald-200';
+                    badge.textContent = 'Sudah P2H: SAFE';
+                }
+            } else {
+                badge.className = 'px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200';
+                badge.textContent = 'Belum P2H Hari Ini';
+                badge.classList.remove('hidden');
+                initFormState();
+            }
+
+            renderChecklist();
+        }
+
+        function renderChecklist() {
+            const container = document.getElementById('checklistContainer');
+            if (!container) return;
+
+            container.innerHTML = CHECKLIST_CATEGORIES.map(cat => `
+                <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+                    <div class="bg-slate-50 px-4 py-2.5 border-b border-slate-200 flex items-center gap-2">
+                        <i data-lucide="${cat.icon}" class="w-4 h-4 text-emerald-600"></i>
+                        <h4 class="text-xs font-extrabold uppercase tracking-wider text-slate-800">${cat.title}</h4>
+                    </div>
+                    <div class="divide-y divide-slate-100">
+                        ${cat.items.map(item => {
+                            const state = formState[item.id] || { status: 'OK', note: '', photo: '' };
+                            const isNotOk = state.status === 'Not OK';
+                            const btnClass = (val) => {
+                                if (state.status === val) {
+                                    if (val === 'OK') return 'bg-emerald-600 text-white border-emerald-600 shadow-sm';
+                                    if (val === 'Not OK') return 'bg-rose-600 text-white border-rose-600 shadow-sm';
+                                    return 'bg-slate-700 text-white border-slate-700 shadow-sm';
+                                }
+                                return 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50';
+                            };
+
+                            return `
+                            <div class="p-3.5 sm:p-4 space-y-2.5 ${isNotOk ? (item.critical ? 'bg-rose-50/60' : 'bg-amber-50/40') : ''}">
+                                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                                    <div class="flex items-center gap-2 flex-wrap">
+                                        <span class="text-xs sm:text-sm font-semibold text-slate-800">${item.label}</span>
+                                        ${item.critical
+                                            ? `<span class="px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 font-bold text-[10px]">KRITIS</span>`
+                                            : `<span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 font-semibold text-[10px]">Standar</span>`
+                                        }
+                                    </div>
+                                    <div class="grid grid-cols-3 gap-1.5 sm:w-64 shrink-0">
+                                        <button type="button" onclick="setItemStatus('${item.id}', 'OK')"
+                                            class="py-1.5 px-2 rounded-lg text-[11px] font-bold border transition ${btnClass('OK')}">
+                                            OK
+                                        </button>
+                                        <button type="button" onclick="setItemStatus('${item.id}', 'Not OK')"
+                                            class="py-1.5 px-2 rounded-lg text-[11px] font-bold border transition ${btnClass('Not OK')}">
+                                            Not OK
+                                        </button>
+                                        <button type="button" onclick="setItemStatus('${item.id}', 'N/A')"
+                                            class="py-1.5 px-2 rounded-lg text-[11px] font-bold border transition ${btnClass('N/A')}">
+                                            N/A
+                                        </button>
+                                    </div>
+                                </div>
+
+                                ${isNotOk ? `
+                                <div class="pt-2 space-y-2 border-t ${item.critical ? 'border-rose-200' : 'border-amber-200'}">
+                                    <div>
+                                        <label class="block text-[11px] font-bold ${item.critical ? 'text-rose-700' : 'text-amber-800'} mb-1">
+                                            Catatan Kerusakan ${item.critical ? '(Wajib untuk item KRITIS *)' : '(Opsional)'}
+                                        </label>
+                                        <textarea rows="2" oninput="updateItemNote('${item.id}', this.value)"
+                                            placeholder="Jelaskan kondisi temuan kerusakan..."
+                                            class="w-full px-3 py-2 text-xs bg-white border ${item.critical ? 'border-rose-300 focus:ring-rose-500' : 'border-amber-300 focus:ring-amber-500'} rounded-lg focus:outline-none focus:ring-2">${escapeHtml(state.note || '')}</textarea>
+                                    </div>
+                                    <div class="flex flex-wrap items-center gap-2">
+                                        <label class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer transition">
+                                            <i data-lucide="camera" class="w-3.5 h-3.5"></i>
+                                            <span>${state.photo ? 'Ganti Foto Bukti' : 'Upload Foto Bukti'}</span>
+                                            <input type="file" accept="image/*" capture="environment" class="hidden" onchange="handlePhotoUpload('${item.id}', this)">
+                                        </label>
+                                        ${state.photo ? `
+                                            <div class="flex items-center gap-2 bg-white px-2 py-1 rounded-lg border border-slate-200">
+                                                <img src="${state.photo}" alt="Preview" class="w-8 h-8 object-cover rounded">
+                                                <button type="button" onclick="removePhoto('${item.id}')" class="text-[11px] font-bold text-rose-600 hover:underline">Hapus</button>
+                                            </div>
+                                        ` : `<span class="text-[10px] text-slate-500">${item.critical ? 'Disarankan lampirkan foto bukti audit' : 'Opsional'}</span>`}
+                                    </div>
+                                </div>` : ''}
+                            </div>`;
+                        }).join('')}
+                    </div>
+                </div>
+            `).join('');
+
+            updateLiveStatusBanner();
+            refreshIcons();
+        }
+
+        function setItemStatus(itemId, status) {
+            if (!formState[itemId]) formState[itemId] = { status: 'OK', note: '', photo: '' };
+            formState[itemId].status = status;
+            renderChecklist();
+        }
+
+        function updateItemNote(itemId, note) {
+            if (!formState[itemId]) formState[itemId] = { status: 'Not OK', note: '', photo: '' };
+            formState[itemId].note = note;
+        }
+
+        function handlePhotoUpload(itemId, input) {
+            const file = input.files && input.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function (ev) {
+                if (!formState[itemId]) formState[itemId] = { status: 'Not OK', note: '', photo: '' };
+                formState[itemId].photo = ev.target.result;
+                renderChecklist();
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function removePhoto(itemId) {
+            if (formState[itemId]) formState[itemId].photo = '';
+            renderChecklist();
+        }
+
+        function setAllItemsOK() {
+            ALL_ITEMS.forEach(item => {
+                formState[item.id] = { status: 'OK', note: '', photo: '' };
+            });
+            renderChecklist();
+            showToast('Semua 13 item checklist diset OK.', 'emerald');
+        }
+
+        function updateLiveStatusBanner() {
+            const banner = document.getElementById('liveStatusBanner');
+            if (!banner) return;
+
+            const notOkItems = ALL_ITEMS.filter(it => formState[it.id] && formState[it.id].status === 'Not OK');
+            const critNotOk = notOkItems.filter(it => it.critical);
+
+            if (critNotOk.length > 0) {
+                banner.className = 'rounded-xl p-4 border-2 border-rose-400 bg-rose-50 text-rose-900 transition-all';
+                banner.innerHTML = `
+                    <div class="flex items-start gap-3">
+                        <div class="w-9 h-9 rounded-lg bg-rose-600 text-white flex items-center justify-center shrink-0">
+                            <i data-lucide="octagon-alert" class="w-5 h-5"></i>
+                        </div>
+                        <div>
+                            <div class="text-sm font-black tracking-wide">UNSAFE / DO NOT OPERATE</div>
+                            <p class="text-xs text-rose-700 mt-0.5">Terdapat <strong>${critNotOk.length} temuan KRITIS</strong> (${critNotOk.map(i => i.label).join(', ')}). Status unit otomatis dikunci dan tidak diizinkan beroperasi sebelum diperbaiki.</p>
+                        </div>
+                    </div>`;
+            } else if (notOkItems.length > 0) {
+                banner.className = 'rounded-xl p-4 border-2 border-amber-400 bg-amber-50 text-amber-900 transition-all';
+                banner.innerHTML = `
+                    <div class="flex items-start gap-3">
+                        <div class="w-9 h-9 rounded-lg bg-amber-500 text-slate-950 flex items-center justify-center shrink-0">
+                            <i data-lucide="alert-triangle" class="w-5 h-5"></i>
+                        </div>
+                        <div>
+                            <div class="text-sm font-black tracking-wide">SAFE WITH NOTE (LAYAK DENGAN CATATAN)</div>
+                            <p class="text-xs text-amber-800 mt-0.5">Terdapat <strong>${notOkItems.length} temuan non-kritis</strong> (${notOkItems.map(i => i.label).join(', ')}). Unit masih dapat beroperasi dengan catatan tindak lanjut.</p>
+                        </div>
+                    </div>`;
+            } else {
+                banner.className = 'rounded-xl p-4 border-2 border-emerald-400 bg-emerald-50 text-emerald-900 transition-all';
+                banner.innerHTML = `
+                    <div class="flex items-start gap-3">
+                        <div class="w-9 h-9 rounded-lg bg-emerald-600 text-white flex items-center justify-center shrink-0">
+                            <i data-lucide="shield-check" class="w-5 h-5"></i>
+                        </div>
+                        <div>
+                            <div class="text-sm font-black tracking-wide">SAFE / LAYAK OPERASI</div>
+                            <p class="text-xs text-emerald-700 mt-0.5">Seluruh item checklist dalam kondisi OK / N/A. Unit siap dioperasikan hari ini.</p>
+                        </div>
+                    </div>`;
+            }
+            refreshIcons();
+        }
+
+        async function handleSubmitP2H(e) {
+            e.preventDefault();
+            const reg = document.getElementById('inUnit').value;
+            const inspector = document.getElementById('inInspector').value.trim();
+            const shift = document.getElementById('inShift').value;
+            const meter = parseInt(document.getElementById('inMeter').value, 10) || 0;
+
+            if (!reg) {
+                showToast('Pilih Register Number unit terlebih dahulu!', 'amber');
+                return;
+            }
+
+            const notOkItems = ALL_ITEMS.filter(it => formState[it.id] && formState[it.id].status === 'Not OK');
+            const critNotOk = notOkItems.filter(it => it.critical);
+
+            // Require note for critical Not OK items
+            const missingCritNote = critNotOk.find(it => !(formState[it.id].note || '').trim());
+            if (missingCritNote) {
+                showToast(`Wajib isi catatan kerusakan untuk item KRITIS: ${missingCritNote.label}`, 'rose');
+                return;
+            }
+
+            const unit = MASTER_UNITS.find(u => u.reg === reg);
+            const now = new Date();
+            const jam = String(now.getHours()).padStart(2, '0');
+            const mnt = String(now.getMinutes()).padStart(2, '0');
+            const status = critNotOk.length > 0 ? 'UNSAFE' : (notOkItems.length > 0 ? 'SAFE_NOTE' : 'SAFE');
+            const checklistCopy = JSON.parse(JSON.stringify(formState));
+
+            // Simpan ke Supabase jika terkoneksi
+            if (isDbConnected && supabaseClient && activeCompanyId && unit && unit.id) {
+                try {
+                    const { error } = await supabaseClient
+                        .from('p2h_inspections')
+                        .insert({
+                            company_id: activeCompanyId,
+                            unit_id: unit.id,
+                            inspection_date: TODAY_ISO,
+                            inspector_name: inspector,
+                            shift: shift,
+                            meter_reading: meter,
+                            overall_status: status,
+                            not_ok_count: notOkItems.length,
+                            critical_not_ok_count: critNotOk.length,
+                            checklist_json: checklistCopy
+                        });
+                    if (error) throw error;
+                } catch (err) {
+                    console.error('Supabase insert error:', err);
+                    showToast('Gagal simpan ke Supabase: ' + (err.message || 'Cek koneksi'), 'rose');
+                    return;
+                }
+            }
+
+            p2hRecords[reg] = {
+                reg,
+                type: unit ? unit.type : 'Light Vehicle',
+                inspector,
+                shift,
+                meter,
+                timestamp: `${TODAY_LABEL}, ${jam}:${mnt} WIB`,
+                status,
+                items: checklistCopy,
+                notOkCount: notOkItems.length,
+                criticalNotOkCount: critNotOk.length
+            };
+
+            saveData();
+            populateUnitDropdown();
+            onUnitChange();
+
+            if (status === 'UNSAFE') {
+                showToast(`${reg} tersimpan ke DB dengan status UNSAFE / DO NOT OPERATE!`, 'rose');
+            } else {
+                showToast(`Hasil P2H ${reg} berhasil disimpan (${status === 'SAFE_NOTE' ? 'SAFE w/ Note' : 'SAFE'}).`, 'emerald');
+            }
+        }
+
+        // ==================== SUB-MENU 2: LAPORAN TREN (WEEKLY / MONTHLY) ====================
+        function getAllRecordsWithToday() {
+            const todayNormalized = Object.values(p2hRecords).map(r => {
+                const failedItemIds = ALL_ITEMS.filter(it => r.items && r.items[it.id] && r.items[it.id].status === 'Not OK').map(it => it.id);
+                return {
+                    date: TODAY_ISO,
+                    reg: r.reg,
+                    type: r.type,
+                    inspector: r.inspector,
+                    shift: r.shift,
+                    status: r.status,
+                    notOkCount: r.notOkCount || failedItemIds.length,
+                    criticalNotOkCount: r.criticalNotOkCount || 0,
+                    failedItemIds,
+                    followedUp: failedItemIds.length === 0
+                };
+            });
+            return [...historyRecords, ...todayNormalized];
+        }
+
+        function setTrendPeriod(days) {
+            currentTrendDays = days;
+            const b7 = document.getElementById('btnPeriod7');
+            const b30 = document.getElementById('btnPeriod30');
+            if (days === 7) {
+                b7.className = 'px-3.5 py-1.5 rounded-lg text-xs font-extrabold transition bg-slate-900 text-white shadow-sm';
+                b30.className = 'px-3.5 py-1.5 rounded-lg text-xs font-bold transition text-slate-600 hover:text-slate-900';
+            } else {
+                b30.className = 'px-3.5 py-1.5 rounded-lg text-xs font-extrabold transition bg-slate-900 text-white shadow-sm';
+                b7.className = 'px-3.5 py-1.5 rounded-lg text-xs font-bold transition text-slate-600 hover:text-slate-900';
+            }
+            renderTrendDashboard();
+        }
+
+        function getDateRangeISO(days) {
+            const list = [];
+            const end = new Date(2026, 11, 18);
+            for (let i = days - 1; i >= 0; i--) {
+                const d = new Date(end);
+                d.setDate(d.getDate() - i);
+                const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+                const label = d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short' });
+                list.push({ iso, label });
+            }
+            return list;
+        }
+
+        function renderTrendDashboard() {
+            const range = getDateRangeISO(currentTrendDays);
+            const dateSet = new Set(range.map(r => r.iso));
+            const allRecs = getAllRecordsWithToday().filter(r => dateSet.has(r.date));
+
+            document.getElementById('trendPeriodSubtitle').textContent = `${range[0].label} – ${range[range.length - 1].label} 2026`;
+
+            // Daily compliance series
+            const dailyStats = range.map(day => {
+                const dayRecs = allRecs.filter(r => r.date === day.iso);
+                const pct = Math.round((dayRecs.length / MASTER_UNITS.length) * 100);
+                return { label: day.label, pct, count: dayRecs.length };
+            });
+            const avgCompliance = Math.round(dailyStats.reduce((s, d) => s + d.pct, 0) / dailyStats.length);
+            const totalInspections = allRecs.length;
+            const totalNotOk = allRecs.reduce((s, r) => s + (r.notOkCount || 0), 0);
+            const totalUnsafe = allRecs.filter(r => r.status === 'UNSAFE').length;
+
+            // 4 Summary KPI Cards
+            document.getElementById('trendKpiContainer').innerHTML = `
+                <div class="bg-white rounded-xl p-4 border border-slate-200 border-t-4 border-t-emerald-500 shadow-sm">
+                    <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Rata-rata Kepatuhan P2H</div>
+                    <div class="text-2xl sm:text-3xl font-black text-emerald-600 mt-1">${avgCompliance}%</div>
+                    <div class="text-[11px] text-slate-500 mt-1">Periode ${currentTrendDays} hari terakhir</div>
+                </div>
+                <div class="bg-white rounded-xl p-4 border border-slate-200 border-t-4 border-t-sky-500 shadow-sm">
+                    <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Total Inspeksi Dilakukan</div>
+                    <div class="text-2xl sm:text-3xl font-black text-sky-600 mt-1">${totalInspections} <span class="text-xs font-semibold text-slate-400">Form</span></div>
+                    <div class="text-[11px] text-slate-500 mt-1">Dari ${currentTrendDays * MASTER_UNITS.length} target unit-hari</div>
+                </div>
+                <div class="bg-white rounded-xl p-4 border border-slate-200 border-t-4 border-t-amber-500 shadow-sm">
+                    <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Total Temuan Not OK</div>
+                    <div class="text-2xl sm:text-3xl font-black text-amber-600 mt-1">${totalNotOk} <span class="text-xs font-semibold text-slate-400">Kasus</span></div>
+                    <div class="text-[11px] text-slate-500 mt-1">Akumulasi item gagal</div>
+                </div>
+                <div class="bg-white rounded-xl p-4 border border-slate-200 border-t-4 border-t-rose-600 shadow-sm">
+                    <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Total Kasus UNSAFE / Hold</div>
+                    <div class="text-2xl sm:text-3xl font-black text-rose-600 mt-1">${totalUnsafe} <span class="text-xs font-semibold text-slate-400">Unit-Hari</span></div>
+                    <div class="text-[11px] text-rose-500 font-semibold mt-1">Potensi tiket BD</div>
+                </div>
+            `;
+
+            document.getElementById('chartAvgBadge').textContent = `Rata-rata: ${avgCompliance}%`;
+
+            // Render Chart.js
+            renderComplianceChart(dailyStats);
+
+            // Render Top Findings
+            const itemCounts = {};
+            allRecs.forEach(r => {
+                (r.failedItemIds || []).forEach(id => {
+                    itemCounts[id] = (itemCounts[id] || 0) + 1;
+                });
+            });
+            const sortedFindings = Object.entries(itemCounts).sort((a, b) => b[1] - a[1]).slice(0, 7);
+            const totalFindingsSum = Object.values(itemCounts).reduce((a, b) => a + b, 0) || 1;
+            const maxFinding = sortedFindings[0] ? sortedFindings[0][1] : 1;
+            document.getElementById('topFindingsTotalBadge').textContent = `${Object.values(itemCounts).reduce((a, b) => a + b, 0)} Temuan`;
+
+            document.getElementById('topFindingsBody').innerHTML = sortedFindings.length === 0
+                ? `<tr><td colspan="4" class="py-6 text-center text-slate-400">Tidak ada temuan Not OK pada periode ini.</td></tr>`
+                : sortedFindings.map(([id, cnt], idx) => {
+                    const meta = ALL_ITEMS.find(it => it.id === id);
+                    const pct = Math.round((cnt / totalFindingsSum) * 100);
+                    const wPct = Math.round((cnt / maxFinding) * 100);
+                    const barCls = idx === 0 ? 'bg-rose-600' : (idx === 1 ? 'bg-amber-500' : 'bg-slate-700');
+                    return `
+                    <tr>
+                        <td class="py-2.5 pr-2 font-semibold text-slate-800 whitespace-nowrap">
+                            ${meta ? meta.label : id}
+                            ${meta && meta.critical ? `<span class="ml-1 px-1 py-0.5 rounded bg-rose-100 text-rose-700 text-[9px] font-bold">KRITIS</span>` : ''}
+                        </td>
+                        <td class="py-2.5 px-2">
+                            <div class="w-full bg-slate-100 rounded-md h-4 overflow-hidden">
+                                <div class="${barCls} h-full rounded-md" style="width:${wPct}%"></div>
+                            </div>
+                        </td>
+                        <td class="py-2.5 px-2 text-right font-black text-slate-900">${cnt}</td>
+                        <td class="py-2.5 pl-2 text-right text-slate-500 font-semibold">${pct}%</td>
+                    </tr>`;
+                }).join('');
+
+            // Render Repeat-Offender Units
+            const unitStats = {};
+            allRecs.forEach(r => {
+                if (!unitStats[r.reg]) unitStats[r.reg] = { reg: r.reg, type: r.type, notOk: 0, unsafe: 0 };
+                unitStats[r.reg].notOk += r.notOkCount || 0;
+                if (r.status === 'UNSAFE') unitStats[r.reg].unsafe++;
+            });
+            const rankedUnits = Object.values(unitStats)
+                .filter(u => u.notOk > 0 || u.unsafe > 0)
+                .sort((a, b) => (b.unsafe * 3 + b.notOk) - (a.unsafe * 3 + a.notOk))
+                .slice(0, 6);
+
+            document.getElementById('repeatOffendersList').innerHTML = rankedUnits.length === 0
+                ? `<div class="py-6 text-center text-xs text-slate-400">Semua unit dalam kondisi prima.</div>`
+                : rankedUnits.map((u, idx) => {
+                    const severe = u.unsafe >= 3 || u.notOk >= 6;
+                    const badgeHtml = severe
+                        ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700 border border-rose-200">Perawatan Menyeluruh</span>`
+                        : `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200">Pantau Berkala</span>`;
+                    return `
+                    <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-100">
+                        <div class="flex items-center gap-2.5 min-w-0">
+                            <span class="w-6 h-6 rounded-lg ${idx === 0 ? 'bg-rose-600 text-white' : 'bg-slate-200 text-slate-700'} text-[11px] font-black flex items-center justify-center shrink-0">${idx + 1}</span>
+                            <div class="min-w-0">
+                                <div class="text-xs font-black text-slate-900">${u.reg} <span class="text-[10px] font-medium text-slate-400">• ${u.type}</span></div>
+                                <div class="text-[11px] text-slate-500"><strong class="text-rose-600">${u.unsafe}x UNSAFE</strong> &bull; ${u.notOk} Not OK</div>
+                            </div>
+                        </div>
+                        <div class="shrink-0">${badgeHtml}</div>
+                    </div>`;
+                }).join('');
+
+            // Render Inspector Audit Table
+            const inspMap = {};
+            allRecs.forEach(r => {
+                const key = `${r.inspector}__${r.shift}`;
+                if (!inspMap[key]) inspMap[key] = { name: r.inspector, shift: r.shift, total: 0, findings: 0, closedFindings: 0 };
+                inspMap[key].total++;
+                if (r.notOkCount > 0) {
+                    inspMap[key].findings += r.notOkCount;
+                    if (r.followedUp) inspMap[key].closedFindings += r.notOkCount;
+                }
+            });
+            const inspRows = Object.values(inspMap).sort((a, b) => b.total - a.total);
+            document.getElementById('inspectorAuditBody').innerHTML = inspRows.map(row => {
+                const followPct = row.findings === 0 ? 100 : Math.round((row.closedFindings / row.findings) * 100);
+                const pctColor = followPct >= 85 ? 'text-emerald-700 bg-emerald-50 border-emerald-200' : (followPct >= 65 ? 'text-amber-700 bg-amber-50 border-amber-200' : 'text-rose-700 bg-rose-50 border-rose-200');
+                return `
+                <tr class="hover:bg-slate-50 transition">
+                    <td class="py-3 px-4 font-bold text-slate-900">${escapeHtml(row.name)}</td>
+                    <td class="py-3 px-4"><span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[10px] font-bold">${row.shift}</span></td>
+                    <td class="py-3 px-4 text-center font-extrabold text-slate-800">${row.total}</td>
+                    <td class="py-3 px-4 text-center font-bold ${row.findings > 0 ? 'text-rose-600' : 'text-slate-400'}">${row.findings}</td>
+                    <td class="py-3 px-4 text-center">
+                        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold border ${pctColor}">${followPct}%</span>
+                    </td>
+                </tr>`;
+            }).join('');
+        }
+
+        function renderComplianceChart(dailyStats) {
+            const ctx = document.getElementById('complianceChart').getContext('2d');
+            if (complianceChartInstance) complianceChartInstance.destroy();
+
+            complianceChartInstance = new Chart(ctx, {
+                type: currentTrendDays === 7 ? 'bar' : 'line',
+                data: {
+                    labels: dailyStats.map(d => d.label),
+                    datasets: [{
+                        label: 'Kepatuhan P2H (%)',
+                        data: dailyStats.map(d => d.pct),
+                        backgroundColor: currentTrendDays === 7 ? 'rgba(16, 185, 129, 0.85)' : 'rgba(16, 185, 129, 0.14)',
+                        borderColor: '#10b981',
+                        borderWidth: 2.5,
+                        borderRadius: currentTrendDays === 7 ? 8 : 0,
+                        fill: currentTrendDays !== 7,
+                        tension: 0.35,
+                        pointRadius: currentTrendDays === 7 ? 0 : 3,
+                        pointBackgroundColor: '#0f172a'
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            callbacks: {
+                                label: (ctx) => {
+                                    const s = dailyStats[ctx.dataIndex];
+                                    return ` Kepatuhan: ${s.pct}% (${s.count}/${MASTER_UNITS.length} unit)`;
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            max: 100,
+                            ticks: { callback: (v) => v + '%', font: { size: 11 } },
+                            grid: { color: '#f1f5f9' }
+                        },
+                        x: {
+                            ticks: { font: { size: 10 }, maxRotation: 45, minRotation: 0 },
+                            grid: { display: false }
+                        }
+                    }
+                }
+            });
+        }
+
+        function exportTrendCSV() {
+            const range = getDateRangeISO(currentTrendDays);
+            const dateSet = new Set(range.map(r => r.iso));
+            const allRecs = getAllRecordsWithToday().filter(r => dateSet.has(r.date));
+
+            const headers = ['Tanggal', 'Register Number', 'Tipe Unit', 'Pemeriksa', 'Shift', 'Status', 'Jumlah Not OK', 'Temuan Kritis', 'Status Follow-Up'];
+            const rows = allRecs.map(r => [
+                r.date, r.reg, r.type, `"${(r.inspector || '').replace(/"/g, '""')}"`, r.shift, r.status,
+                r.notOkCount || 0, r.criticalNotOkCount || 0, r.followedUp ? 'Closed' : 'Open'
+            ].join(','));
+
+            const csv = [headers.join(','), ...rows].join('\n');
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `Laporan_Tren_P2H_${currentTrendDays}Hari_18Des2026.csv`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            showToast(`CSV Laporan Tren ${currentTrendDays} Hari berhasil diunduh.`, 'emerald');
+        }
+
+        // ==================== VIEW 2: MANAJEMEN DASHBOARD ====================
+        function renderMgmtDashboard() {
+            const total = MASTER_UNITS.length;
+            const recordsList = Object.values(p2hRecords);
+            const checkedCount = recordsList.length;
+            const safeCount = recordsList.filter(r => r.status === 'SAFE' || r.status === 'SAFE_NOTE').length;
+            const unsafeList = recordsList.filter(r => r.status === 'UNSAFE');
+            const pendingCount = total - checkedCount;
+            const pct = total > 0 ? Math.round((checkedCount / total) * 100) : 0;
+
+            document.getElementById('kpiContainer').innerHTML = `
+                <div class="bg-white rounded-xl p-4 border border-slate-200 border-t-4 border-t-slate-900 shadow-sm">
+                    <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Total Populasi</div>
+                    <div class="text-2xl sm:text-3xl font-black text-slate-900 mt-1">${total} <span class="text-xs font-semibold text-slate-400">Unit</span></div>
+                    <div class="text-[11px] text-slate-500 mt-1">${MASTER_UNITS.filter(u => u.type.includes('Dump')).length} DT &bull; ${MASTER_UNITS.filter(u => u.type.includes('Light')).length} LV</div>
+                </div>
+
+                <div class="bg-white rounded-xl p-4 border border-slate-200 border-t-4 border-t-sky-500 shadow-sm">
+                    <div class="flex items-center justify-between">
+                        <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Sudah P2H</span>
+                        <span class="text-[11px] font-extrabold text-sky-600">${pct}%</span>
+                    </div>
+                    <div class="text-2xl sm:text-3xl font-black text-sky-600 mt-1">${checkedCount} <span class="text-xs font-semibold text-slate-400">/ ${total}</span></div>
+                    <div class="w-full bg-slate-100 rounded-full h-2 mt-2 overflow-hidden">
+                        <div class="bg-sky-500 h-full rounded-full transition-all duration-500" style="width:${pct}%"></div>
+                    </div>
+                </div>
+
+                <div class="bg-white rounded-xl p-4 border border-slate-200 border-t-4 border-t-emerald-500 shadow-sm">
+                    <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Layak Operasi (Safe)</div>
+                    <div class="text-2xl sm:text-3xl font-black text-emerald-600 mt-1">${safeCount} <span class="text-xs font-semibold text-slate-400">Unit</span></div>
+                    <div class="text-[11px] text-slate-500 mt-1">Siap beroperasi hari ini</div>
+                </div>
+
+                <div class="bg-white rounded-xl p-4 border border-slate-200 border-t-4 border-t-rose-600 shadow-sm">
+                    <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Unsafe / Hold</div>
+                    <div class="text-2xl sm:text-3xl font-black text-rose-600 mt-1">${unsafeList.length} <span class="text-xs font-semibold text-slate-400">Unit</span></div>
+                    <div class="text-[11px] text-rose-500 font-semibold mt-1">Do Not Operate</div>
+                </div>
+
+                <div class="col-span-2 lg:col-span-1 bg-white rounded-xl p-4 border border-slate-200 border-t-4 border-t-amber-500 shadow-sm">
+                    <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Belum P2H</div>
+                    <div class="text-2xl sm:text-3xl font-black text-amber-600 mt-1">${pendingCount} <span class="text-xs font-semibold text-slate-400">Unit</span></div>
+                    <div class="text-[11px] text-slate-500 mt-1">Menunggu inspeksi pagi</div>
+                </div>
+            `;
+
+            // Alert Card for UNSAFE units
+            const alertCard = document.getElementById('unsafeAlertCard');
+            if (unsafeList.length > 0) {
+                alertCard.classList.remove('hidden');
+                alertCard.innerHTML = `
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div class="flex items-start gap-3">
+                            <div class="w-10 h-10 rounded-xl bg-rose-600 text-white flex items-center justify-center shrink-0">
+                                <i data-lucide="siren" class="w-5 h-5"></i>
+                            </div>
+                            <div>
+                                <h4 class="text-sm font-extrabold text-rose-900">${unsafeList.length} Unit Status UNSAFE / DO NOT OPERATE</h4>
+                                <p class="text-xs text-rose-700 mt-0.5">Unit berikut wajib ditahan dan siap dikirim ke antrean tiket <strong>Breakdown (BD)</strong> tim mekanik:</p>
+                                <div class="flex flex-wrap gap-1.5 mt-2">
+                                    ${unsafeList.map(u => `
+                                        <button onclick="openAuditModal('${u.reg}')" class="px-2.5 py-1 rounded-lg bg-white border border-rose-300 text-rose-700 hover:bg-rose-100 text-xs font-extrabold transition">
+                                            ${u.reg} (${u.criticalNotOkCount} Kritis)
+                                        </button>
+                                    `).join('')}
+                                </div>
+                            </div>
+                        </div>
+                    </div>`;
+            } else {
+                alertCard.classList.add('hidden');
+            }
+
+            renderMgmtList();
+            refreshIcons();
+        }
+
+        function setMgmtFilter(filter) {
+            currentMgmtFilter = filter;
+            document.querySelectorAll('.mgmt-chip').forEach(btn => {
+                btn.className = btn.dataset.filter === filter
+                    ? 'mgmt-chip px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-900 text-white transition'
+                    : 'mgmt-chip px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 transition';
+            });
+            renderMgmtList();
+        }
+
+        function getStatusBadgeHtml(rec) {
+            if (!rec) return `<span class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200">BELUM P2H</span>`;
+            if (rec.status === 'SAFE') return `<span class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700 border border-emerald-200">SAFE / LAYAK</span>`;
+            if (rec.status === 'SAFE_NOTE') return `<span class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200">SAFE WITH NOTE</span>`;
+            return `<span class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700 border border-rose-300">UNSAFE / HOLD</span>`;
+        }
+
+        function getSummaryText(rec) {
+            if (!rec) return '<span class="text-slate-400 italic">Menunggu pemeriksaan</span>';
+            if (rec.notOkCount === 0) return '<span class="text-emerald-700 font-semibold">Semua item OK / N/A</span>';
+            const badItems = ALL_ITEMS.filter(it => rec.items[it.id] && rec.items[it.id].status === 'Not OK').map(it => it.label);
+            return `<span class="${rec.status === 'UNSAFE' ? 'text-rose-700' : 'text-amber-700'} font-semibold">${rec.notOkCount} Not OK: ${escapeHtml(badItems.join(', '))}</span>`;
+        }
+
+        function renderMgmtList() {
+            const q = (document.getElementById('mgmtSearch').value || '').toLowerCase().trim();
+
+            const rows = MASTER_UNITS.map(u => ({
+                unit: u,
+                rec: p2hRecords[u.reg] || null
+            })).filter(row => {
+                if (q && !row.unit.reg.toLowerCase().includes(q) && !row.unit.type.toLowerCase().includes(q)) return false;
+                if (currentMgmtFilter === 'SAFE') return row.rec && (row.rec.status === 'SAFE' || row.rec.status === 'SAFE_NOTE');
+                if (currentMgmtFilter === 'UNSAFE') return row.rec && row.rec.status === 'UNSAFE';
+                if (currentMgmtFilter === 'PENDING') return !row.rec;
+                return true;
+            });
+
+            // Desktop Table
+            const tbody = document.getElementById('mgmtTableBody');
+            if (rows.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="8" class="py-8 text-center text-slate-400">Tidak ada data unit yang cocok.</td></tr>`;
+            } else {
+                tbody.innerHTML = rows.map(({ unit, rec }) => `
+                    <tr class="hover:bg-slate-50 transition">
+                        <td class="py-3 px-4 font-black text-slate-900 whitespace-nowrap">${unit.reg}</td>
+                        <td class="py-3 px-4 text-slate-600 whitespace-nowrap">${unit.type}</td>
+                        <td class="py-3 px-4 whitespace-nowrap">${getStatusBadgeHtml(rec)}</td>
+                        <td class="py-3 px-4 text-slate-600 whitespace-nowrap">${rec ? `${rec.timestamp}<br><span class="text-[10px] font-bold text-slate-400">Shift ${rec.shift}</span>` : '-'}</td>
+                        <td class="py-3 px-4 font-medium text-slate-700 whitespace-nowrap">${rec ? escapeHtml(rec.inspector) : '-'}</td>
+                        <td class="py-3 px-4 text-right font-mono font-semibold text-slate-700 whitespace-nowrap">${rec ? rec.meter.toLocaleString('id-ID') : '-'}</td>
+                        <td class="py-3 px-4 max-w-xs">${getSummaryText(rec)}</td>
+                        <td class="py-3 px-4 text-center whitespace-nowrap">
+                            ${rec ? `<button onclick="openAuditModal('${unit.reg}')" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold transition">Detail / Audit</button>` : `<span class="text-[11px] text-slate-400">-</span>`}
+                        </td>
+                    </tr>
+                `).join('');
+            }
+
+            // Mobile Cards
+            const mobileDiv = document.getElementById('mgmtMobileCards');
+            if (rows.length === 0) {
+                mobileDiv.innerHTML = `<div class="bg-white rounded-xl p-6 text-center text-xs text-slate-400 border border-slate-200">Tidak ada data unit yang cocok.</div>`;
+            } else {
+                mobileDiv.innerHTML = rows.map(({ unit, rec }) => `
+                    <div class="bg-white rounded-xl p-4 border border-slate-200 shadow-sm space-y-2.5">
+                        <div class="flex items-start justify-between gap-2">
+                            <div>
+                                <div class="text-sm font-black text-slate-900">${unit.reg}</div>
+                                <div class="text-[11px] text-slate-500">${unit.type}</div>
+                            </div>
+                            ${getStatusBadgeHtml(rec)}
+                        </div>
+                        ${rec ? `
+                        <div class="grid grid-cols-2 gap-2 text-[11px] bg-slate-50 rounded-lg p-2.5 border border-slate-100">
+                            <div><span class="text-slate-400">Pemeriksa:</span> <strong class="text-slate-700">${escapeHtml(rec.inspector)}</strong></div>
+                            <div><span class="text-slate-400">Shift:</span> <strong class="text-slate-700">${rec.shift}</strong></div>
+                            <div><span class="text-slate-400">Waktu:</span> <span class="text-slate-700">${rec.timestamp}</span></div>
+                            <div><span class="text-slate-400">HM/KM:</span> <strong class="text-slate-700">${rec.meter.toLocaleString('id-ID')}</strong></div>
+                        </div>
+                        <div class="text-xs">${getSummaryText(rec)}</div>
+                        <button onclick="openAuditModal('${unit.reg}')" class="w-full py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition">
+                            Detail / Audit
+                        </button>` : `<div class="text-xs text-slate-400 italic">Menunggu pemeriksaan pagi.</div>`}
+                    </div>
+                `).join('');
+            }
+        }
+
+        // ==================== MODAL: DETAIL / AUDIT ====================
+        function openAuditModal(reg) {
+            const rec = p2hRecords[reg];
+            if (!rec) return;
+            document.getElementById('auditTitle').textContent = `Audit P2H — ${rec.reg} (${rec.type})`;
+            document.getElementById('auditSubtitle').textContent = `${rec.timestamp} • Shift ${rec.shift} • Pemeriksa: ${rec.inspector} • HM/KM: ${rec.meter.toLocaleString('id-ID')}`;
+
+            const notOkItems = ALL_ITEMS.filter(it => rec.items[it.id] && rec.items[it.id].status === 'Not OK');
+
+            document.getElementById('auditBody').innerHTML = `
+                <div class="flex items-center justify-between bg-slate-50 rounded-xl p-3.5 border border-slate-200">
+                    <span class="text-xs font-bold text-slate-600">Status Kepatuhan Unit</span>
+                    ${getStatusBadgeHtml(rec)}
+                </div>
+
+                ${notOkItems.length > 0 ? `
+                <div class="space-y-2.5">
+                    <h4 class="text-xs font-extrabold uppercase tracking-wider text-rose-700">Daftar Temuan (Not OK)</h4>
+                    ${notOkItems.map(item => {
+                        const data = rec.items[item.id];
+                        return `
+                        <div class="rounded-xl border border-rose-200 bg-rose-50/50 p-3.5 space-y-2">
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <span class="text-sm font-bold text-slate-900">${item.label}</span>
+                                ${item.critical ? `<span class="px-1.5 py-0.5 rounded bg-rose-600 text-white text-[10px] font-extrabold">KRITIS</span>` : `<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold">NON-KRITIS</span>`}
+                            </div>
+                            <p class="text-xs text-slate-700">${escapeHtml(data.note || 'Tidak ada catatan.')}</p>
+                            ${data.photo ? `<img src="${data.photo}" alt="Bukti ${item.label}" class="max-h-60 rounded-lg border border-slate-300 shadow-sm mt-2">` : `<p class="text-[11px] text-slate-400 italic">Tidak ada foto bukti yang dilampirkan.</p>`}
+                        </div>`;
+                    }).join('')}
+                </div>` : `
+                <div class="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-center">
+                    <i data-lucide="shield-check" class="w-8 h-8 text-emerald-600 mx-auto mb-1"></i>
+                    <div class="text-sm font-bold text-emerald-800">Tidak Ada Temuan Kerusakan</div>
+                    <div class="text-xs text-emerald-700 mt-0.5">Seluruh 13 item checklist dinyatakan OK / N/A.</div>
+                </div>`}
+
+                <div class="pt-2 border-t border-slate-100">
+                    <h4 class="text-xs font-extrabold uppercase tracking-wider text-slate-500 mb-2">Ringkasan Semua Item Checklist</h4>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs">
+                        ${ALL_ITEMS.map(item => {
+                            const st = rec.items[item.id] ? rec.items[item.id].status : 'OK';
+                            const cls = st === 'OK' ? 'text-emerald-700 bg-emerald-50' : (st === 'Not OK' ? 'text-rose-700 bg-rose-50 font-bold' : 'text-slate-600 bg-slate-100');
+                            return `<div class="flex items-center justify-between px-2.5 py-1.5 rounded-lg ${cls}">
+                                <span class="truncate pr-2">${item.label}</span>
+                                <span class="shrink-0 font-bold">${st}</span>
+                            </div>`;
+                        }).join('')}
+                    </div>
+                </div>
+            `;
+
+            openModal('modalAudit');
+            refreshIcons();
+        }
+
+        // ==================== EXPORT CSV ====================
+        function exportCSV() {
+            const headers = ['Register Number', 'Tipe Unit', 'Status P2H', 'Waktu Inspeksi', 'Shift', 'Pemeriksa', 'HM/KM', 'Jumlah Not OK', 'Temuan Kritis', 'Ringkasan Temuan'];
+            const rows = MASTER_UNITS.map(u => {
+                const r = p2hRecords[u.reg];
+                if (!r) return [u.reg, u.type, 'BELUM P2H', '-', '-', '-', '-', 0, 0, ''].join(',');
+                const bad = ALL_ITEMS.filter(it => r.items[it.id] && r.items[it.id].status === 'Not OK')
+                    .map(it => `${it.label}: ${r.items[it.id].note}`).join(' | ');
+                return [
+                    r.reg, r.type, r.status, `"${r.timestamp}"`, r.shift, `"${r.inspector.replace(/"/g, '""')}"`,
+                    r.meter, r.notOkCount, r.criticalNotOkCount, `"${bad.replace(/"/g, '""')}"`
+                ].join(',');
+            });
+            const csv = [headers.join(','), ...rows].join('\n');
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `Rekap_P2H_18Des2026.csv`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            showToast('File CSV rekap P2H berhasil diunduh.', 'emerald');
+        }
+
+        // ==================== UTILS ====================
+        function escapeHtml(str) {
+            return String(str || '').replace(/[&<>"']/g, m => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+            }[m]));
+        }
+
+        function openModal(id) {
+            const el = document.getElementById(id);
+            el.classList.remove('hidden');
+            el.classList.add('flex');
+        }
+
+        function closeModal(id) {
+            const el = document.getElementById(id);
+            el.classList.add('hidden');
+            el.classList.remove('flex');
+        }
+
+        function openResetModal() { openModal('modalReset'); }
+
+        function confirmResetDemo() {
+            p2hRecords = getInitialDemoRecords();
+            historyRecords = generateHistoricalDemoData();
+            saveData();
+            saveHistoryData();
+            closeModal('modalReset');
+            populateUnitDropdown();
+            if (currentRole === 'mgmt') switchMgmtSubTab(currentMgmtSubTab);
+            showToast('Data demo P2H & histori 30 hari berhasil di-reset.', 'amber');
+        }
+
+        function showToast(msg, color = 'emerald') {
+            const toast = document.getElementById('toast');
+            const icon = document.getElementById('toastIcon');
+            document.getElementById('toastText').textContent = msg;
+            if (color === 'rose') {
+                icon.setAttribute('data-lucide', 'octagon-alert');
+                icon.className = 'w-4 h-4 text-rose-400 shrink-0';
+            } else if (color === 'amber') {
+                icon.setAttribute('data-lucide', 'alert-triangle');
+                icon.className = 'w-4 h-4 text-amber-400 shrink-0';
+            } else {
+                icon.setAttribute('data-lucide', 'check-circle-2');
+                icon.className = 'w-4 h-4 text-emerald-400 shrink-0';
+            }
+            refreshIcons();
+            toast.classList.remove('hidden');
+            setTimeout(() => toast.classList.remove('translate-y-2', 'opacity-0'), 10);
+            setTimeout(() => {
+                toast.classList.add('translate-y-2', 'opacity-0');
+                setTimeout(() => toast.classList.add('hidden'), 300);
+            }, 3200);
+        }
+
+        // ==================== INIT ====================
+        window.onload = async function () {
+            initFormState();
+            renderChecklist();
+            refreshIcons();
+            await initSupabaseData();
+            populateUnitDropdown();
+            if (currentRole === 'mgmt') switchMgmtSubTab(currentMgmtSubTab);
+            refreshIcons();
+        };
+    </script>
+</body>
+</html>
