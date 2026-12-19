@@ -476,17 +476,12 @@
         const STORAGE_KEY = 'fleetp2h_pro_v2';
         const HISTORY_STORAGE_KEY = 'fleetp2h_pro_history_v2';
 
-        let MASTER_UNITS = [
-            { reg: 'LV-01', type: 'Light Vehicle' },
-            { reg: 'LV-02', type: 'Light Vehicle' },
-            { reg: 'LV-03', type: 'Light Vehicle' },
-            { reg: 'LV-04', type: 'Light Vehicle' }
-        ];
+        let MASTER_UNITS = [];
 
         const CHECKLIST_CATEGORIES = [
             {
                 id: 'mesin',
-                title: 'a. Mesin & Cairan',
+                title: '1. Mesin & Cairan',
                 icon: 'droplets',
                 items: [
                     { id: 'm1', label: 'Level Oli Mesin', critical: false },
@@ -496,7 +491,7 @@
             },
             {
                 id: 'rem',
-                title: 'b. Rem & Kemudi',
+                title: '2. Rem & Kemudi',
                 icon: 'disc',
                 items: [
                     { id: 'r1', label: 'Rem Utama & Parking Brake', critical: true },
@@ -505,7 +500,7 @@
             },
             {
                 id: 'ban',
-                title: 'c. Ban & Kaki-kaki',
+                title: '3. Ban & Kaki-kaki',
                 icon: 'circle-dot',
                 items: [
                     { id: 'b1', label: 'Kondisi & Tekanan Ban', critical: true },
@@ -514,7 +509,7 @@
             },
             {
                 id: 'lampu',
-                title: 'd. Lampu & Kelistrikan',
+                title: '4. Lampu & Kelistrikan',
                 icon: 'lightbulb',
                 items: [
                     { id: 'l1', label: 'Lampu Utama, Rem & Sein', critical: false },
@@ -524,7 +519,7 @@
             },
             {
                 id: 'safety',
-                title: 'e. Safety Equipment',
+                title: '5. Safety Equipment',
                 icon: 'shield-alert',
                 items: [
                     { id: 's1', label: 'APAR & Tekanan', critical: true },
